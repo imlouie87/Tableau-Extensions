@@ -1,0 +1,1229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Dashboard Filter Table</title>
+
+<!--
+  Download the Extensions API JS file from:
+  https://github.com/tableau/extensions-api/tree/master/lib
+  and place it next to this file as tableau.extensions.1.latest.min.js
+-->
+<script src="./tableau.extensions.1.latest.min.js"></script>
+
+<style>
+  :root {
+    --accent: #1f6fb2;
+    --accent-soft: rgba(31,111,178,0.15);
+    --border: #d9dee3;
+    --border-light: #eceff2;
+    --text: #23292e;
+    --text-muted: #6b7480;
+    --header-bg: #f4f6f8;
+    --row-hover: #eef5fb;
+    --row-stripe: #fafbfc;
+    --radius: 6px;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    font-family: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    font-size: 13px;
+    color: var(--text);
+    background: #ffffff;
+  }
+
+  #app {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    width: 100vw;
+    overflow: hidden;
+  }
+
+  /* --- Top bar --- */
+  #topbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+    background: #ffffff;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+  }
+
+  #topbar label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  #sheetSelect {
+    flex: 0 1 200px;
+    font-size: 13px;
+    padding: 4px 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: #fff;
+    color: var(--text);
+  }
+
+  .spacer { flex: 1 1 auto; }
+
+  #rowCount {
+    font-size: 12px;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  button.ghost-btn {
+    font-size: 12px;
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: #fff;
+    color: var(--text);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  button.ghost-btn:hover { border-color: var(--accent); color: var(--accent); }
+  button.primary-btn {
+    font-size: 12px;
+    padding: 4px 10px;
+    border: 1px solid var(--accent);
+    border-radius: var(--radius);
+    background: var(--accent);
+    color: #fff;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  button.primary-btn:hover { background: #185a90; }
+  button:disabled { opacity: 0.5; cursor: default; }
+
+  #activeFilterBadge {
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    display: none;
+    white-space: nowrap;
+  }
+
+  .columns-btn-wrap { position: relative; }
+  .columns-panel {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    width: 280px;
+    max-height: 360px;
+    display: flex;
+    flex-direction: column;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: 0 6px 20px rgba(0,0,0,0.12);
+    z-index: 10;
+    overflow: hidden;
+  }
+  .columns-panel-search { padding: 8px; border-bottom: 1px solid var(--border-light); flex: 0 0 auto; }
+  .columns-panel-list { overflow-y: auto; padding: 4px 4px; flex: 1 1 auto; min-height: 40px; max-height: 190px; }
+  .columns-panel-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 6px;
+    border-radius: 4px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .columns-panel-row:hover { background: var(--row-hover); }
+  .columns-panel-row input { flex: 0 0 auto; }
+  .columns-panel-row span { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
+  .columns-panel-empty { padding: 10px 8px; color: var(--text-muted); font-size: 12px; }
+  .columns-panel-divider { border-top: 1px solid var(--border-light); flex: 0 0 auto; }
+  .columns-panel-exclude { padding: 8px; flex: 0 0 auto; }
+  .columns-panel-exclude-label { font-size: 11px; color: var(--text-muted); margin-bottom: 4px; }
+  .columns-panel-exclude-input {
+    width: 100%;
+    font-size: 12px;
+    padding: 5px 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    resize: vertical;
+    min-height: 40px;
+    margin-bottom: 6px;
+    font-family: inherit;
+  }
+
+  /* --- Table area --- */
+  #tableWrap {
+    flex: 1 1 auto;
+    overflow: auto;
+    position: relative;
+  }
+
+  table {
+    border-collapse: separate;
+    border-spacing: 0;
+    width: 100%;
+    min-width: 100%;
+  }
+
+  thead th {
+    position: sticky;
+    z-index: 3;
+    background: var(--header-bg);
+    text-align: left;
+    padding: 7px 8px;
+    font-weight: 600;
+    font-size: 12px;
+    color: var(--text);
+    border-bottom: 1px solid var(--border);
+    border-right: 1px solid var(--border-light);
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+    top: 46px; /* header row sits below the fixed-height filter row */
+  }
+  thead th:hover { color: var(--accent); }
+  thead th .sort-arrow {
+    display: inline-block;
+    margin-left: 4px;
+    font-size: 10px;
+    color: var(--accent);
+    opacity: 0;
+  }
+  thead th.sorted .sort-arrow { opacity: 1; }
+  thead th.filtered-col::after {
+    content: '';
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    margin-left: 6px;
+    vertical-align: middle;
+  }
+
+  /* filter row: fixed height so the header row below has a stable sticky offset */
+  thead tr.filter-row th {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    cursor: default;
+    padding: 4px 6px;
+    background: #ffffff;
+    border-bottom: 1px solid var(--border-light);
+    height: 46px;
+    vertical-align: middle;
+  }
+
+  .text-filter-cell {
+    display: flex;
+    align-items: center;
+    height: 100%;
+    gap: 4px;
+  }
+  .filter-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: 100%;
+    font-size: 12px;
+    padding: 4px 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text);
+    background: #fff;
+  }
+  .filter-input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+  }
+  .filter-input::placeholder { color: #b7bec5; }
+
+  /* --- Date range slider --- */
+  .date-filter-cell {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    height: 100%;
+    padding-top: 2px;
+  }
+  .date-labels {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 10px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    gap: 4px;
+  }
+  .date-labels .date-label-text { flex: 1 1 auto; }
+
+  .clear-filter-btn {
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+    line-height: 16px;
+    text-align: center;
+    font-size: 13px;
+    color: #b7bec5;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    cursor: pointer;
+    padding: 0;
+  }
+  .clear-filter-btn:hover {
+    color: var(--accent);
+    border-color: var(--border);
+    background: #fff;
+  }
+  .clear-filter-btn.active {
+    color: var(--accent);
+  }
+  .clear-filter-btn.active:hover {
+    color: #b3261e;
+    border-color: #f3c9c6;
+  }
+  .range-slider {
+    position: relative;
+    height: 16px;
+    cursor: pointer;
+  }
+  .range-track {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    right: 0;
+    height: 3px;
+    margin-top: -1.5px;
+    background: var(--border);
+    border-radius: 2px;
+  }
+  .range-highlight {
+    position: absolute;
+    top: 50%;
+    height: 3px;
+    margin-top: -1.5px;
+    background: var(--accent);
+    border-radius: 2px;
+    pointer-events: none;
+  }
+  /* Custom drag handles (not native <input type=range>) — the classic
+     overlapping-range-input trick is unreliable inside Tableau's embedded
+     webview, so dragging is implemented directly with the Pointer Events
+     API for consistent behavior across Desktop/Server/Cloud. */
+  .range-handle {
+    position: absolute;
+    top: 50%;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid #fff;
+    box-shadow: 0 0 0 1px var(--accent);
+    transform: translate(-50%, -50%);
+    cursor: grab;
+    touch-action: none;
+    z-index: 2;
+  }
+  .range-handle:active { cursor: grabbing; }
+  .range-handle:hover { box-shadow: 0 0 0 3px var(--accent-soft); }
+
+  tbody td {
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border-light);
+    border-right: 1px solid var(--border-light);
+    white-space: nowrap;
+    color: var(--text);
+  }
+  tbody tr:nth-child(even) td { background: var(--row-stripe); }
+  tbody tr:hover td { background: var(--row-hover); }
+  tbody tr.empty-row:hover td { background: transparent; }
+  tbody tr.empty-row td {
+    padding: 24px 16px;
+    color: var(--text-muted);
+    text-align: center;
+    font-size: 13px;
+    white-space: normal;
+  }
+
+  #loadingState, #errorState {
+    padding: 24px 16px;
+    color: var(--text-muted);
+    text-align: center;
+    font-size: 13px;
+  }
+  #errorState { color: #b3261e; }
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="topbar">
+    <label for="sheetSelect">Sheet</label>
+    <select id="sheetSelect"></select>
+    <span id="activeFilterBadge">0 filters active</span>
+    <button id="resetBtn" class="ghost-btn">Reset filters</button>
+    <button id="exportBtn" class="ghost-btn">Export CSV</button>
+    <div class="columns-btn-wrap">
+      <button id="columnsBtn" class="ghost-btn">Columns</button>
+      <div id="columnsPanel" class="columns-panel hidden"></div>
+    </div>
+    <div class="spacer"></div>
+    <div id="rowCount"></div>
+  </div>
+
+  <div id="tableWrap">
+    <div id="loadingState">Loading…</div>
+    <div id="errorState" class="hidden"></div>
+    <table id="dataTable" class="hidden">
+      <thead>
+        <tr class="filter-row"></tr>
+        <tr class="header-row"></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+(function () {
+  // ---- state ----
+  var allWorksheets = [];
+  var fieldToWorksheets = {};   // fieldName -> [Worksheet, ...] sharing that field, for cross-sheet filtering
+  var currentWorksheet = null;
+  var unregisterHandler = null;
+
+  var columnsMeta = [];         // ALL columns available on the underlying table: [{fieldName, dataType}, ...]
+  var rows = [];                // [{ field: {raw, formatted} }, ...] — already filtered by Tableau
+  var domainByColumn = {};      // fieldName -> Map(rawKey -> {raw, formattedLower})  (accumulates, only grows)
+  var dateRangeByColumn = {};   // fieldName -> {min: Date, max: Date}                (accumulates, only grows)
+  var activeFilterFields = {};  // fieldName -> true, tracks which fields this extension currently has filtered
+  var filterClearButtons = {};  // fieldName -> clear button element, kept in sync with activeFilterFields
+
+  var currentTableId = null;    // logical table id (underlying data) for the selected sheet
+  var availableFields = [];     // columnsMeta minus excludedFields — what the column picker offers
+  var excludedFields = {};      // fieldName -> true; fields hard-blocked from ever being added
+  var visibleFields = {};       // fieldName -> true; the subset of availableFields currently shown as columns
+  var dataTruncated = false;    // true if the underlying data hit the 10,000-row API cap
+
+  var sortState = { col: null, dir: 1 };
+  var textDebounceTimer = null;
+  var sliderDebounceTimer = null;
+
+  var els = {
+    sheetSelect: document.getElementById('sheetSelect'),
+    resetBtn: document.getElementById('resetBtn'),
+    exportBtn: document.getElementById('exportBtn'),
+    columnsBtn: document.getElementById('columnsBtn'),
+    columnsPanel: document.getElementById('columnsPanel'),
+    badge: document.getElementById('activeFilterBadge'),
+    rowCount: document.getElementById('rowCount'),
+    loading: document.getElementById('loadingState'),
+    error: document.getElementById('errorState'),
+    table: document.getElementById('dataTable'),
+    filterRow: document.querySelector('#dataTable thead tr.filter-row'),
+    headerRow: document.querySelector('#dataTable thead tr.header-row'),
+    tbody: document.querySelector('#dataTable tbody')
+  };
+
+  els.columnsBtn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    els.columnsPanel.classList.toggle('hidden');
+  });
+  els.columnsPanel.addEventListener('click', function (e) { e.stopPropagation(); });
+  document.addEventListener('click', function () {
+    els.columnsPanel.classList.add('hidden');
+  });
+
+  // ============================================================
+  // Init
+  // ============================================================
+  if (window.tableau && tableau.extensions) {
+    tableau.extensions.initializeAsync().then(init).catch(function (err) {
+      showError('Failed to initialize extension: ' + describeErr(err));
+    });
+  } else {
+    showError('This page must be run inside Tableau as a Dashboard Extension (tableau.extensions.1.latest.min.js not found).');
+  }
+
+  function init() {
+    allWorksheets = tableau.extensions.dashboardContent.dashboard.worksheets;
+    if (allWorksheets.length === 0) {
+      showError('This dashboard has no worksheets to display.');
+      return;
+    }
+    // Build a fieldName -> worksheets[] map so a filter on one field can be
+    // applied to every worksheet on the dashboard that also has that field —
+    // this is what makes the filters act on the whole dashboard, not just
+    // the sheet this table is reading from.
+    // There's no lightweight "columns only" call in the Extensions API, so
+    // we pull a single row per worksheet just to read off its column list.
+    Promise.all(allWorksheets.map(function (ws) {
+      return ws.getSummaryDataAsync({ maxRows: 1, ignoreSelection: true })
+        .then(function (dataTable) { return { ws: ws, cols: dataTable.columns }; });
+    })).then(function (results) {
+      fieldToWorksheets = {};
+      results.forEach(function (r) {
+        r.cols.forEach(function (c) {
+          if (!fieldToWorksheets[c.fieldName]) { fieldToWorksheets[c.fieldName] = []; }
+          fieldToWorksheets[c.fieldName].push(r.ws);
+        });
+      });
+      populateWorksheetPicker();
+    }).catch(function (err) {
+      showError('Failed to read dashboard worksheets: ' + describeErr(err));
+    });
+  }
+
+  function populateWorksheetPicker() {
+    els.sheetSelect.innerHTML = '';
+    allWorksheets.forEach(function (ws) {
+      var opt = document.createElement('option');
+      opt.value = ws.name;
+      opt.textContent = ws.name;
+      els.sheetSelect.appendChild(opt);
+    });
+    var saved = tableau.extensions.settings.get('sheetName');
+    var initial = (saved && allWorksheets.some(function (w) { return w.name === saved; }))
+      ? saved
+      : allWorksheets[0].name;
+    els.sheetSelect.value = initial;
+    loadWorksheet(initial);
+  }
+
+  els.sheetSelect.addEventListener('change', function () {
+    loadWorksheet(els.sheetSelect.value);
+  });
+
+  // ============================================================
+  // Loading a worksheet's data
+  // ============================================================
+  function loadWorksheet(name) {
+    var worksheet = allWorksheets.filter(function (w) { return w.name === name; })[0];
+    if (!worksheet) { return; }
+
+    if (unregisterHandler) { unregisterHandler(); unregisterHandler = null; }
+
+    currentWorksheet = worksheet;
+    domainByColumn = {};
+    dateRangeByColumn = {};
+    activeFilterFields = {};
+    filterClearButtons = {};
+    sortState = { col: null, dir: 1 };
+    currentTableId = null;
+    columnsMeta = [];
+    availableFields = [];
+    visibleFields = {};
+    dataTruncated = false;
+    updateFilterBadge();
+    els.columnsPanel.classList.add('hidden');
+
+    tableau.extensions.settings.set('sheetName', name);
+    tableau.extensions.settings.saveAsync();
+
+    var pendingVisibleArr = loadPersistedFieldSettings(name); // also sets excludedFields
+
+    // Any time the underlying data changes (our own filters applying, or
+    // someone interacting with another filter/parameter on the dashboard),
+    // refresh the rows — but don't rebuild the filter inputs themselves,
+    // or we'd wipe out what the person just typed / dragged.
+    unregisterHandler = worksheet.addEventListener(
+      tableau.TableauEventType.SummaryDataChanged,
+      function () { fetchData(worksheet, false); }
+    );
+
+    // A worksheet's summary data only exposes fields already on its
+    // shelves. To offer *any* field in the data source (so people can add
+    // columns beyond what the worksheet originally showed), we read from
+    // the underlying data table instead, which requires resolving its id first.
+    worksheet.getUnderlyingTablesAsync().then(function (tables) {
+      if (!tables || tables.length === 0) {
+        showError('No underlying data table was found for "' + name + '".');
+        return;
+      }
+      currentTableId = tables[0].id;
+      fetchData(worksheet, true, pendingVisibleArr);
+    }).catch(function (err) {
+      showError('Could not read the underlying data tables for "' + name + '": ' + describeErr(err));
+    });
+  }
+
+  function settingsKeyVisible(sheetName) { return 'visibleFields:' + sheetName; }
+  function settingsKeyExcluded(sheetName) { return 'excludedFields:' + sheetName; }
+
+  // Returns the persisted list of visible field names (or null if the person
+  // hasn't customized this sheet's columns yet), and populates excludedFields
+  // as a side effect.
+  function loadPersistedFieldSettings(sheetName) {
+    var savedVisible = tableau.extensions.settings.get(settingsKeyVisible(sheetName));
+    var savedExcluded = tableau.extensions.settings.get(settingsKeyExcluded(sheetName));
+    var visibleArr = null;
+    var excludedArr = [];
+    try { if (savedVisible) { visibleArr = JSON.parse(savedVisible); } } catch (e) { /* ignore bad data */ }
+    try { if (savedExcluded) { excludedArr = JSON.parse(savedExcluded); } } catch (e) { /* ignore bad data */ }
+    excludedFields = {};
+    excludedArr.forEach(function (f) { excludedFields[f] = true; });
+    return (visibleArr && visibleArr.length > 0) ? visibleArr : null;
+  }
+
+  function persistFieldSettings() {
+    if (!currentWorksheet) { return; }
+    tableau.extensions.settings.set(settingsKeyVisible(currentWorksheet.name), JSON.stringify(Object.keys(visibleFields)));
+    tableau.extensions.settings.set(settingsKeyExcluded(currentWorksheet.name), JSON.stringify(Object.keys(excludedFields)));
+    tableau.extensions.settings.saveAsync();
+  }
+
+  function fetchData(worksheet, rebuildHeaders, pendingVisibleArr) {
+    if (!currentTableId) { return; }
+    if (rebuildHeaders) { showState('loading'); }
+
+    worksheet.getUnderlyingTableDataAsync(currentTableId, {
+      maxRows: 0,
+      ignoreAliases: false,
+      ignoreSelection: false,
+      includeAllColumns: true
+    })
+      .then(function (dataTable) {
+        dataTruncated = !!dataTable.isTotalRowCountLimited;
+
+        columnsMeta = dataTable.columns.map(function (c) {
+          return { fieldName: c.fieldName, dataType: c.dataType };
+        });
+        availableFields = columnsMeta.filter(function (m) { return !excludedFields[m.fieldName]; });
+
+        rows = dataTable.data.map(function (rowArr) {
+          var rowObj = {};
+          rowArr.forEach(function (cell, i) {
+            var meta = columnsMeta[i];
+            var raw = cell.value;
+            if (isDateType(meta.dataType) && raw !== null && raw !== undefined) {
+              raw = new Date(raw);
+            }
+            rowObj[meta.fieldName] = { raw: raw, formatted: cell.formattedValue };
+          });
+          return rowObj;
+        });
+
+        updateDomains();
+
+        if (rebuildHeaders) {
+          // A field is always valid to filter on this worksheet (even one
+          // not on any shelf), so make sure it's reachable for cross-sheet
+          // filter propagation even if no other worksheet already lists it.
+          availableFields.forEach(function (m) {
+            if (!fieldToWorksheets[m.fieldName]) { fieldToWorksheets[m.fieldName] = []; }
+            if (fieldToWorksheets[m.fieldName].indexOf(worksheet) === -1) {
+              fieldToWorksheets[m.fieldName].push(worksheet);
+            }
+          });
+
+          if (pendingVisibleArr) {
+            visibleFields = {};
+            pendingVisibleArr.forEach(function (f) {
+              if (availableFields.some(function (m) { return m.fieldName === f; })) { visibleFields[f] = true; }
+            });
+            finishHeaderRebuild();
+          } else {
+            // First time this sheet has been opened: default to whichever
+            // fields the worksheet's own view already used, so nothing looks
+            // different until someone opens the column picker.
+            worksheet.getSummaryDataAsync({ maxRows: 1, ignoreSelection: true }).then(function (summaryDt) {
+              var shelfFields = summaryDt.columns.map(function (c) { return c.fieldName; });
+              visibleFields = {};
+              shelfFields.forEach(function (f) {
+                if (availableFields.some(function (m) { return m.fieldName === f; })) { visibleFields[f] = true; }
+              });
+              if (Object.keys(visibleFields).length === 0 && availableFields.length > 0) {
+                availableFields.slice(0, 8).forEach(function (m) { visibleFields[m.fieldName] = true; });
+              }
+              persistFieldSettings();
+              finishHeaderRebuild();
+            }).catch(function () {
+              // fall back to showing the first several fields if the shelf probe fails
+              availableFields.slice(0, 8).forEach(function (m) { visibleFields[m.fieldName] = true; });
+              finishHeaderRebuild();
+            });
+          }
+        } else {
+          renderBody();
+        }
+      })
+      .catch(function (err) {
+        showError('Could not load data for this sheet: ' + describeErr(err));
+      });
+
+    function finishHeaderRebuild() {
+      buildHeaders();
+      renderColumnPicker();
+      renderBody();
+    }
+  }
+
+  function isDateType(dataType) {
+    return dataType === tableau.DataType.Date || dataType === tableau.DataType.DateTime;
+  }
+  function isNumericType(dataType) {
+    return dataType === tableau.DataType.Int || dataType === tableau.DataType.Float;
+  }
+
+  // Domain tracking only ever grows for the lifetime of a loaded sheet, so
+  // typing a narrower filter and then a broader one doesn't lose values
+  // that got hidden by the extension's own previous filter.
+  function updateDomains() {
+    columnsMeta.forEach(function (meta) {
+      var col = meta.fieldName;
+      rows.forEach(function (row) {
+        var cell = row[col];
+        if (!cell || cell.raw === null || cell.raw === undefined) { return; }
+
+        if (isDateType(meta.dataType)) {
+          var d = cell.raw;
+          if (isNaN(d.getTime())) { return; }
+          if (!dateRangeByColumn[col]) {
+            dateRangeByColumn[col] = { min: d, max: d };
+          } else {
+            if (d < dateRangeByColumn[col].min) { dateRangeByColumn[col].min = d; }
+            if (d > dateRangeByColumn[col].max) { dateRangeByColumn[col].max = d; }
+          }
+        } else {
+          if (!domainByColumn[col]) { domainByColumn[col] = new Map(); }
+          var key = String(cell.raw);
+          if (!domainByColumn[col].has(key)) {
+            domainByColumn[col].set(key, { raw: cell.raw, formattedLower: (cell.formatted || '').toLowerCase() });
+          }
+        }
+      });
+    });
+  }
+
+  // ============================================================
+  // Building the filter row + header row
+  // ============================================================
+  function getVisibleColumnsMeta() {
+    return columnsMeta.filter(function (m) { return !!visibleFields[m.fieldName]; });
+  }
+
+  function buildHeaders() {
+    els.filterRow.innerHTML = '';
+    els.headerRow.innerHTML = '';
+    filterClearButtons = {};
+
+    getVisibleColumnsMeta().forEach(function (meta) {
+      var col = meta.fieldName;
+
+      var filterTh = document.createElement('th');
+      if (isDateType(meta.dataType)) {
+        filterTh.appendChild(buildDateSlider(col));
+      } else {
+        filterTh.appendChild(buildTextFilter(col));
+      }
+      els.filterRow.appendChild(filterTh);
+
+      var headerTh = document.createElement('th');
+      headerTh.textContent = col;
+      var arrow = document.createElement('span');
+      arrow.className = 'sort-arrow';
+      arrow.textContent = '▲';
+      headerTh.appendChild(arrow);
+      headerTh.dataset.col = col;
+      headerTh.addEventListener('click', function () {
+        if (sortState.col === col) { sortState.dir = -sortState.dir; }
+        else { sortState.col = col; sortState.dir = 1; }
+        renderBody();
+      });
+      els.headerRow.appendChild(headerTh);
+    });
+  }
+
+  // ============================================================
+  // Column picker: add fields beyond what's already shown, or
+  // permanently exclude fields from ever being offered.
+  // ============================================================
+  function renderColumnPicker() {
+    els.columnsPanel.innerHTML = '';
+
+    var searchWrap = document.createElement('div');
+    searchWrap.className = 'columns-panel-search';
+    var searchInput = document.createElement('input');
+    searchInput.type = 'text';
+    searchInput.className = 'filter-input';
+    searchInput.placeholder = 'Search fields…';
+    searchWrap.appendChild(searchInput);
+    els.columnsPanel.appendChild(searchWrap);
+
+    var list = document.createElement('div');
+    list.className = 'columns-panel-list';
+    els.columnsPanel.appendChild(list);
+
+    function renderList(filterText) {
+      list.innerHTML = '';
+      var ft = (filterText || '').trim().toLowerCase();
+      var matched = 0;
+      availableFields.forEach(function (m) {
+        if (ft && m.fieldName.toLowerCase().indexOf(ft) === -1) { return; }
+        matched++;
+        var row = document.createElement('label');
+        row.className = 'columns-panel-row';
+        var cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = !!visibleFields[m.fieldName];
+        cb.addEventListener('change', function () {
+          if (cb.checked) { visibleFields[m.fieldName] = true; }
+          else { delete visibleFields[m.fieldName]; }
+          persistFieldSettings();
+          buildHeaders();
+          renderBody();
+        });
+        var span = document.createElement('span');
+        span.textContent = m.fieldName;
+        row.appendChild(cb);
+        row.appendChild(span);
+        list.appendChild(row);
+      });
+      if (matched === 0) {
+        var none = document.createElement('div');
+        none.className = 'columns-panel-empty';
+        none.textContent = ft ? 'No fields match "' + filterText + '".' : 'No fields available.';
+        list.appendChild(none);
+      }
+    }
+    renderList('');
+    searchInput.addEventListener('input', function () { renderList(searchInput.value); });
+
+    var divider = document.createElement('div');
+    divider.className = 'columns-panel-divider';
+    els.columnsPanel.appendChild(divider);
+
+    var excludeSection = document.createElement('div');
+    excludeSection.className = 'columns-panel-exclude';
+    var excludeLabel = document.createElement('div');
+    excludeLabel.className = 'columns-panel-exclude-label';
+    excludeLabel.textContent = 'Always hide these fields (comma-separated):';
+    excludeSection.appendChild(excludeLabel);
+    var excludeInput = document.createElement('textarea');
+    excludeInput.className = 'columns-panel-exclude-input';
+    excludeInput.value = Object.keys(excludedFields).join(', ');
+    excludeSection.appendChild(excludeInput);
+    var excludeApply = document.createElement('button');
+    excludeApply.type = 'button';
+    excludeApply.className = 'ghost-btn';
+    excludeApply.textContent = 'Apply';
+    excludeApply.addEventListener('click', function () {
+      var names = excludeInput.value.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+      excludedFields = {};
+      names.forEach(function (n) { excludedFields[n] = true; });
+      availableFields = columnsMeta.filter(function (m) { return !excludedFields[m.fieldName]; });
+      Object.keys(visibleFields).forEach(function (f) {
+        if (excludedFields[f]) { delete visibleFields[f]; }
+      });
+      persistFieldSettings();
+      buildHeaders();
+      renderColumnPicker();
+      renderBody();
+    });
+    excludeSection.appendChild(excludeApply);
+    els.columnsPanel.appendChild(excludeSection);
+  }
+
+  function buildTextFilter(col) {
+    var wrap = document.createElement('div');
+    wrap.className = 'text-filter-cell';
+    var input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'filter-input';
+    input.placeholder = 'Filter…';
+    input.addEventListener('input', function (e) {
+      var text = e.target.value.trim().toLowerCase();
+      clearTimeout(textDebounceTimer);
+      textDebounceTimer = setTimeout(function () {
+        if (!text) {
+          clearFieldFilter(col);
+        } else {
+          var matches = [];
+          var domain = domainByColumn[col];
+          if (domain) {
+            domain.forEach(function (entry) {
+              if (entry.formattedLower.indexOf(text) !== -1) { matches.push(entry.raw); }
+            });
+          }
+          applyCategoricalFilter(col, matches);
+        }
+      }, 350);
+    });
+    wrap.appendChild(input);
+
+    var clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = 'clear-filter-btn';
+    clearBtn.title = 'Clear filter on ' + col;
+    clearBtn.textContent = '✕';
+    clearBtn.addEventListener('click', function () {
+      input.value = '';
+      clearTimeout(textDebounceTimer);
+      clearFieldFilter(col);
+    });
+    wrap.appendChild(clearBtn);
+    filterClearButtons[col] = clearBtn;
+
+    return wrap;
+  }
+
+  function buildDateSlider(col) {
+    var range = dateRangeByColumn[col];
+    var wrap = document.createElement('div');
+    wrap.className = 'date-filter-cell';
+
+    if (!range) {
+      // no non-null dates seen yet for this column
+      var placeholder = document.createElement('div');
+      placeholder.className = 'date-labels';
+      placeholder.textContent = 'No dates';
+      wrap.appendChild(placeholder);
+      return wrap;
+    }
+
+    var totalDays = Math.max(1, daysBetween(range.min, range.max));
+
+    var labels = document.createElement('div');
+    labels.className = 'date-labels';
+    var textWrap = document.createElement('span');
+    textWrap.className = 'date-label-text';
+    textWrap.style.display = 'flex';
+    textWrap.style.justifyContent = 'space-between';
+    var lblMin = document.createElement('span');
+    var lblMax = document.createElement('span');
+    lblMin.textContent = formatDate(range.min);
+    lblMax.textContent = formatDate(range.max);
+    textWrap.appendChild(lblMin);
+    textWrap.appendChild(lblMax);
+    labels.appendChild(textWrap);
+
+    var clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = 'clear-filter-btn';
+    clearBtn.title = 'Clear filter on ' + col;
+    clearBtn.textContent = '✕';
+    clearBtn.addEventListener('click', function () {
+      loVal = 0;
+      hiVal = totalDays;
+      updateVisual();
+      clearTimeout(sliderDebounceTimer);
+      clearFieldFilter(col);
+    });
+    labels.appendChild(clearBtn);
+    filterClearButtons[col] = clearBtn;
+
+    wrap.appendChild(labels);
+
+    var sliderBox = document.createElement('div');
+    sliderBox.className = 'range-slider';
+    var track = document.createElement('div');
+    track.className = 'range-track';
+    var highlight = document.createElement('div');
+    highlight.className = 'range-highlight';
+    var handleMin = document.createElement('div');
+    handleMin.className = 'range-handle';
+    handleMin.tabIndex = 0;
+    var handleMax = document.createElement('div');
+    handleMax.className = 'range-handle';
+    handleMax.tabIndex = 0;
+
+    sliderBox.appendChild(track);
+    sliderBox.appendChild(highlight);
+    sliderBox.appendChild(handleMin);
+    sliderBox.appendChild(handleMax);
+    wrap.appendChild(sliderBox);
+
+    // Plain numbers (day-offsets from range.min), not native <input> values —
+    // avoids the cross-browser flakiness of the overlapping-range-input trick.
+    var loVal = 0;
+    var hiVal = totalDays;
+
+    function pct(v) { return (v / totalDays) * 100; }
+
+    function updateVisual() {
+      var lo = Math.min(loVal, hiVal);
+      var hi = Math.max(loVal, hiVal);
+      handleMin.style.left = pct(loVal) + '%';
+      handleMax.style.left = pct(hiVal) + '%';
+      highlight.style.left = pct(lo) + '%';
+      highlight.style.width = Math.max(0, pct(hi) - pct(lo)) + '%';
+      lblMin.textContent = formatDate(addDays(range.min, lo));
+      lblMax.textContent = formatDate(addDays(range.min, hi));
+    }
+
+    function commitFilter() {
+      var lo = Math.min(loVal, hiVal);
+      var hi = Math.max(loVal, hiVal);
+      if (lo <= 0 && hi >= totalDays) {
+        clearFieldFilter(col);
+        return;
+      }
+      var startDate = addDays(range.min, lo);
+      var endDate = addDays(range.min, hi);
+      endDate.setHours(23, 59, 59, 999);
+      applyDateRangeFilter(col, startDate, endDate);
+    }
+
+    function valueFromClientX(clientX) {
+      var rect = sliderBox.getBoundingClientRect();
+      var p = (clientX - rect.left) / rect.width;
+      p = Math.max(0, Math.min(1, p));
+      return Math.round(p * totalDays);
+    }
+
+    function makeDraggable(handle, isMin) {
+      handle.addEventListener('pointerdown', function (e) {
+        e.preventDefault();
+        try { handle.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+
+        function onMove(ev) {
+          var val = valueFromClientX(ev.clientX);
+          if (isMin) { loVal = val; } else { hiVal = val; }
+          updateVisual();
+        }
+        function onUp() {
+          handle.removeEventListener('pointermove', onMove);
+          handle.removeEventListener('pointerup', onUp);
+          handle.removeEventListener('pointercancel', onUp);
+          clearTimeout(sliderDebounceTimer);
+          sliderDebounceTimer = setTimeout(commitFilter, 30);
+        }
+        handle.addEventListener('pointermove', onMove);
+        handle.addEventListener('pointerup', onUp);
+        handle.addEventListener('pointercancel', onUp);
+      });
+
+      // basic keyboard support: arrow keys nudge by one day
+      handle.addEventListener('keydown', function (e) {
+        var delta = 0;
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { delta = -1; }
+        else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { delta = 1; }
+        else { return; }
+        e.preventDefault();
+        if (isMin) { loVal = Math.max(0, Math.min(totalDays, loVal + delta)); }
+        else { hiVal = Math.max(0, Math.min(totalDays, hiVal + delta)); }
+        updateVisual();
+        clearTimeout(sliderDebounceTimer);
+        sliderDebounceTimer = setTimeout(commitFilter, 200);
+      });
+    }
+
+    makeDraggable(handleMin, true);
+    makeDraggable(handleMax, false);
+
+    // Clicking anywhere on the track jumps the nearer handle to that point.
+    sliderBox.addEventListener('pointerdown', function (e) {
+      if (e.target === handleMin || e.target === handleMax) { return; }
+      var val = valueFromClientX(e.clientX);
+      if (Math.abs(val - loVal) <= Math.abs(val - hiVal)) { loVal = val; } else { hiVal = val; }
+      updateVisual();
+      commitFilter();
+    });
+
+    updateVisual();
+    return wrap;
+  }
+
+  function daysBetween(d1, d2) { return Math.round((d2 - d1) / 86400000); }
+  function addDays(date, n) { var d = new Date(date.getTime()); d.setDate(d.getDate() + n); return d; }
+  function formatDate(d) { return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }); }
+
+  // ============================================================
+  // Applying real Tableau filters (across every sheet sharing the field)
+  // ============================================================
+  function applyCategoricalFilter(fieldName, values) {
+    var worksheets = fieldToWorksheets[fieldName] || [];
+    activeFilterFields[fieldName] = true;
+    updateFilterBadge();
+    worksheets.forEach(function (ws) {
+      ws.applyFilterAsync(fieldName, values, tableau.FilterUpdateType.Replace)
+        .catch(function (err) { console.warn('Filter failed on "' + ws.name + '" for field "' + fieldName + '":', err); });
+    });
+  }
+
+  function applyDateRangeFilter(fieldName, minDate, maxDate) {
+    var worksheets = fieldToWorksheets[fieldName] || [];
+    activeFilterFields[fieldName] = true;
+    updateFilterBadge();
+    worksheets.forEach(function (ws) {
+      ws.applyRangeFilterAsync(fieldName, { min: minDate, max: maxDate })
+        .catch(function (err) { console.warn('Range filter failed on "' + ws.name + '" for field "' + fieldName + '":', err); });
+    });
+  }
+
+  function clearFieldFilter(fieldName) {
+    var worksheets = fieldToWorksheets[fieldName] || [];
+    delete activeFilterFields[fieldName];
+    updateFilterBadge();
+    worksheets.forEach(function (ws) {
+      ws.clearFilterAsync(fieldName).catch(function () { /* field may not have had a filter applied — ignore */ });
+    });
+  }
+
+  function updateFilterBadge() {
+    var n = Object.keys(activeFilterFields).length;
+    els.badge.style.display = n > 0 ? 'inline-block' : 'none';
+    els.badge.textContent = n + (n === 1 ? ' filter active' : ' filters active');
+    Array.prototype.forEach.call(els.headerRow.children, function (th) {
+      th.classList.toggle('filtered-col', !!activeFilterFields[th.dataset.col]);
+    });
+    Object.keys(filterClearButtons).forEach(function (col) {
+      filterClearButtons[col].classList.toggle('active', !!activeFilterFields[col]);
+    });
+  }
+
+  els.resetBtn.addEventListener('click', function () {
+    Object.keys(activeFilterFields).forEach(function (field) { clearFieldFilter(field); });
+    // rebuild the header/filter row so text inputs clear and sliders snap back to full range
+    buildHeaders();
+  });
+
+  // ============================================================
+  // Rendering rows (already filtered server-side by Tableau; sort is local)
+  // ============================================================
+  function getSortedRows() {
+    if (!sortState.col) { return rows; }
+    var col = sortState.col, dir = sortState.dir;
+    var meta = columnsMeta.filter(function (m) { return m.fieldName === col; })[0];
+    return rows.slice().sort(function (a, b) {
+      var av = a[col] ? a[col].raw : null;
+      var bv = b[col] ? b[col].raw : null;
+      if (av === null || av === undefined) { return dir; }
+      if (bv === null || bv === undefined) { return -dir; }
+      if (meta && isDateType(meta.dataType)) { return (av.getTime() - bv.getTime()) * dir; }
+      if (meta && isNumericType(meta.dataType)) { return (av - bv) * dir; }
+      return String(av).localeCompare(String(bv)) * dir;
+    });
+  }
+
+  function renderBody() {
+    Array.prototype.forEach.call(els.headerRow.children, function (th) {
+      var isSorted = th.dataset.col === sortState.col;
+      th.classList.toggle('sorted', isSorted);
+      var arrow = th.querySelector('.sort-arrow');
+      if (arrow) { arrow.textContent = sortState.dir === 1 ? '▲' : '▼'; }
+    });
+
+    var visibleMeta = getVisibleColumnsMeta();
+    var sorted = getSortedRows();
+    els.tbody.innerHTML = '';
+
+    if (visibleMeta.length === 0) {
+      var noColsRow = document.createElement('tr');
+      noColsRow.className = 'empty-row';
+      var noColsTd = document.createElement('td');
+      noColsTd.textContent = 'No columns selected — use "Columns" above to add some.';
+      noColsRow.appendChild(noColsTd);
+      els.tbody.appendChild(noColsRow);
+      showState('table');
+      els.rowCount.textContent = '0 columns';
+      els.exportBtn.disabled = true;
+      return;
+    }
+
+    if (sorted.length === 0) {
+      var emptyRow = document.createElement('tr');
+      emptyRow.className = 'empty-row';
+      var emptyTd = document.createElement('td');
+      emptyTd.colSpan = visibleMeta.length;
+      emptyTd.textContent = 'No rows match the current filters.';
+      emptyRow.appendChild(emptyTd);
+      els.tbody.appendChild(emptyRow);
+
+      showState('table'); // keep headers + filter row visible so filters stay adjustable
+      els.rowCount.textContent = '0 rows';
+      els.exportBtn.disabled = true;
+      return;
+    }
+
+    var frag = document.createDocumentFragment();
+    sorted.forEach(function (row) {
+      var tr = document.createElement('tr');
+      visibleMeta.forEach(function (meta) {
+        var td = document.createElement('td');
+        var cell = row[meta.fieldName];
+        td.textContent = cell ? cell.formatted : '';
+        tr.appendChild(td);
+      });
+      frag.appendChild(tr);
+    });
+    els.tbody.appendChild(frag);
+
+    showState('table');
+    var countText = sorted.length + (sorted.length === 1 ? ' row' : ' rows');
+    if (dataTruncated) { countText += ' (capped at 10,000 by Tableau — more data may exist)'; }
+    els.rowCount.textContent = countText;
+    els.exportBtn.disabled = false;
+  }
+
+  // ============================================================
+  // CSV export
+  // ============================================================
+  els.exportBtn.addEventListener('click', function () {
+    var visibleMeta = getVisibleColumnsMeta();
+    var sorted = getSortedRows();
+    if (sorted.length === 0 || visibleMeta.length === 0) { return; }
+
+    var headerLine = visibleMeta.map(function (m) { return csvEscape(m.fieldName); }).join(',');
+    var lines = sorted.map(function (row) {
+      return visibleMeta.map(function (m) {
+        var cell = row[m.fieldName];
+        return csvEscape(cell ? cell.formatted : '');
+      }).join(',');
+    });
+    var csv = [headerLine].concat(lines).join('\r\n');
+
+    var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    var sheetLabel = (currentWorksheet ? currentWorksheet.name : 'export').replace(/[^a-z0-9\-_]+/gi, '_');
+    var stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+    a.href = url;
+    a.download = sheetLabel + '_' + stamp + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  });
+
+  function csvEscape(val) {
+    var s = (val === null || val === undefined) ? '' : String(val);
+    if (/[",\r\n]/.test(s)) { s = '"' + s.replace(/"/g, '""') + '"'; }
+    return s;
+  }
+
+  // ============================================================
+  // UI state helpers
+  // ============================================================
+  function showState(state) {
+    els.loading.classList.toggle('hidden', state !== 'loading');
+    els.error.classList.toggle('hidden', state !== 'error');
+    els.table.classList.toggle('hidden', state !== 'table');
+  }
+  function showError(msg) {
+    els.error.textContent = msg;
+    showState('error');
+  }
+  function describeErr(err) {
+    return (err && err.message) ? err.message : String(err);
+  }
+})();
+</script>
+</body>
+</html>

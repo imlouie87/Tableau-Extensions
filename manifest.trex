@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest manifest-version="0.1" xmlns="http://www.tableau.com/xml/extension_manifest">
+  <dashboard-extension id="com.lou.dashboardfiltertable" extension-version="1.0.0">
+    <default-locale>en_US</default-locale>
+    <name resource-id="name" />
+    <description>A filterable table that drives real Tableau filters across the dashboard, with a date range slider and CSV export</description>
+    <author name="Lou" email="luisdpaganjr@gmail.com" organization="self" website="https://example.com" />
+    <min-api-version>1.10</min-api-version>
+    <source-location>
+      <!--
+        Local testing (Tableau Desktop only, current Tableau versions require
+        http://localhost, NOT file://):
+          http://localhost:8765/index.html
+        (see README for how to start a local server)
+
+        Production (Server / Cloud) must be a real https:// URL.
+      -->
+      <url>http://localhost:8765/index.html</url>
+    </source-location>
+    <icon>iVBORw0KGgoAAAANSUhEUgAAAEgAAABICAYAAABV7bNHAAABd0lEQVR4nO3cQU6DQBhA4cF4Di7kgsOYcAgSD8PCu7juRXDjJIQCr8DfVJj3bdwIYZ5/p2C01TAMScveXn0B/52BgIHA+56D6qY77cZ169tqy/dXWzbpM4eZejTUQ4GuFGaKQuEedOU4KfH6VgNdPU62ts7FQKXEyZbW69s8mA1U2vRkc+t2gsBdoFKnJ5uu3wkCBgIGAgYCBgIGArt+HzR269uI60gppa+/r59RJ8zqptt9rBMEDAQMBAwEDAQMBAwEDAQMBAwEDj9qHLmNH8uPLFHni+IEAQOBiKf574gLedb5UkqpbrqPvcc6QSBik9790xm79e1P5PmiOEHAQMBAwEDAQMBAwEDAO2ngBAHvpIETBAwEDAQMBAwEDAQMBLyTBk4Q8E4aOEHAQMBA4C7Q1v8rv5rp+g9v0lHqpgv/A/IIsy+xUqdobt3uQWAxUGlTtLTe1QkqJdLaOvEldvVItD4//QVsCpSdOdRTPz+oRL7NAwOBXwRgfFdlIH1FAAAAAElFTkSuQmCC</icon>
+    <permissions>
+      <permission>full data</permission>
+    </permissions>
+  </dashboard-extension>
+  <resources>
+    <resource id="name">
+      <text locale="en_US">Dashboard Filter Table</text>
+    </resource>
+  </resources>
+</manifest>
